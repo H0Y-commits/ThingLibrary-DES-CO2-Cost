@@ -1,0 +1,6 @@
+tool_id,title,purchase_cost,number_of_lockers,price_per_use,requests_per_week,co2e_saved_per_use_kg,embodied_co2e_kg,lifespan_days_of_use
+T001,Cordless Drill,120,2,5.00,5.6,2.0,25,300
+T002,Pressure Washer,250,1,10.00,2.8,5.0,60,200
+T003,Carpet Cleaner,300,1,15.00,2.1,6.0,70,250
+T004,Hedge Trimmer,90,1,6.00,3.5,2.5,30,250
+T005,Tile Cutter,150,1,8.00,1.4,4.0,40,150

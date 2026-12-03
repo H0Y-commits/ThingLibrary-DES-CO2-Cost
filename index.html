@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library of Things: locker simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  /* ---------- Look and feel ---------- */
+  :root {
+    --bg: #141414; --panel: #1c1c1c; --line: #2e2e2e; --method: #111a24;
+    --text: #efefef; --muted: #9c9c9c;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;   /* chart colours */
+    --bad: #e24d4d; --good: #0aac23;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 "Instrument Sans", system-ui, sans-serif; }
+  h1, h2, h3 { font-family: "EB Garamond", Georgia, serif; font-weight: 500; }
+  h1 { font-size: 2.1rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.4rem; margin: 0 0 .75rem; }
+  h3 { font-size: 1.15rem; margin: 0 0 .5rem; }
+  main { max-width: 1240px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  .lede { color: var(--muted); max-width: 72ch; margin: 0 0 1.5rem; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+  @media (min-width: 1000px) { .grid { grid-template-columns: 520px 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line);
+           border-radius: 10px; padding: 1.1rem 1.2rem; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .section { margin-top: 1.5rem; }
+  .hidden { display: none !important; }
+
+  /* ---------- Controls ---------- */
+  .ctl { margin: 0 0 .9rem; }
+  .ctl label { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--muted); }
+  input[type=range] { width: 100%; accent-color: var(--s1); }
+  input[type=number] { width: 4.6rem; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: .2rem .35rem;
+    font: inherit; font-variant-numeric: tabular-nums; }
+  .check { display: flex; align-items: center; gap: .5rem; font-size: .9rem; margin: 0 0 .9rem; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; border: 0;
+           padding: .6rem 1rem; cursor: pointer; }
+  button.primary { background: var(--s1); color: #fff; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+  .status { margin-top: .75rem; font-size: .85rem; color: var(--muted); }
+  progress { width: 100%; height: 6px; accent-color: var(--s1); }
+
+  /* ---------- Tool table tabs ---------- */
+  .tabs { display: flex; gap: .25rem; margin: 0 0 .5rem; border-bottom: 1px solid var(--line); }
+  .tabs button { background: none; color: var(--muted); border-radius: 0; padding: .45rem .7rem;
+                 font-weight: 400; border-bottom: 2px solid transparent; }
+  .tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--s1); }
+
+  /* ---------- Tables ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { padding: .4rem .35rem; border-bottom: 1px solid var(--line);
+           text-align: right; vertical-align: middle; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 400; }
+  td { font-variant-numeric: tabular-nums; }
+  .tools input[type=number] { width: 3.8rem; }
+  .tools td.req { min-width: 130px; }
+  .tools td.req div { display: flex; align-items: center; gap: .4rem; }
+  .tools td.req output { width: 2.6rem; text-align: right; color: var(--muted); }
+  tr.off td { opacity: .45; }
+  .scroll { overflow-x: auto; }
+
+  /* ---------- Results ---------- */
+  .group-label { color: var(--muted); font-size: .75rem; text-transform: uppercase;
+                 letter-spacing: .06em; margin: 1rem 0 .4rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .6rem; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: .7rem .85rem; }
+  .tile .k { color: var(--muted); font-size: .8rem; }
+  .tile .v { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+  .tile .ci { color: var(--muted); font-size: .78rem; }
+  .flag { color: var(--bad); }
+  .ok { color: var(--good); }
+  .chartbox { position: relative; height: 260px; margin: .25rem 0 1rem; }
+  details summary { cursor: pointer; color: var(--muted); margin: .5rem 0; }
+
+  /* Wear ("HP") bars */
+  .wear { display: grid; grid-template-columns: 9.5rem 1fr 11rem; gap: .35rem .75rem;
+          align-items: center; font-size: .88rem; }
+  .wear .bar { height: 10px; background: var(--bg); border: 1px solid var(--line);
+               border-radius: 6px; overflow: hidden; }
+  .wear .bar span { display: block; height: 100%; background: var(--s1); border-radius: 6px; }
+  .wear .bar span.over { background: var(--bad); }
+  .wear .val { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Modelling technique section (bottom) ---------- */
+  .method { margin-top: 3rem; padding-top: 2rem; border-top: 2px dashed var(--line); }
+  .method .eyebrow { color: var(--s1); font-size: .75rem; text-transform: uppercase;
+                     letter-spacing: .08em; margin: 0 0 .25rem; }
+  .method .panel { background: var(--method); border-color: #1f3248; }
+  .method-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+  @media (min-width: 1000px) { .method-grid { grid-template-columns: 360px 1fr; } }
+  .report-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .report-head button { padding: .45rem .8rem; font-size: .85rem; }
+
+  /* ---------- Printable report (only shown when printing / saving as PDF) ---------- */
+  #report { display: none; }
+  #chartScratch { position: absolute; left: -10000px; top: 0; }
+  @media print {
+    @page { size: A4; margin: 14mm; }
+    body { background: #fff; color: #111; font-size: 10.5pt; }
+    main { display: none; }
+    #report { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #report h1 { font-size: 22pt; margin: 0 0 2pt; }
+    #report h2 { font-size: 15pt; margin: 14pt 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }
+    #report h3 { font-size: 12pt; margin: 10pt 0 4pt; }
+    #report .meta { color: #555; font-size: 9pt; margin: 0 0 8pt; }
+    #report .block { break-inside: avoid; }
+    #report table { font-size: 9pt; margin-bottom: 6pt; }
+    #report th, #report td { border-bottom: 1px solid #ddd; padding: 3pt 4pt; }
+    #report th { color: #555; }
+    #report .tiles { grid-template-columns: repeat(3, 1fr); gap: 6pt; }
+    #report .tile { border: 1px solid #ccc; padding: 5pt 7pt; }
+    #report .tile .k, #report .tile .ci, #report .muted { color: #555; }
+    #report .tile .v { font-size: 14pt; }
+    #report .group-label { color: #555; margin: 8pt 0 3pt; }
+    #report img { width: 100%; height: auto; display: block; margin: 4pt 0 8pt; }
+    #report .wear .bar { background: #f1f1f1; border-color: #ccc; }
+    #report .wear .val { color: #444; }
+    #report .flag { color: #c62828; } #report .ok { color: #1b7a2c; }
+    #report .method-title { break-before: page; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tool library locker simulation</h1>
+  <p class="lede">A discrete event simulation of a self-service tool library. People request tools
+    at random. If a copy is in a locker, they borrow it and pay. If every copy is out, they're turned
+    away. Set up the tools and the scenario, then run the model.</p>
+
+  <!-- ================================================================
+       PART 1: THE SCENARIO (inputs left, report right)
+       ================================================================ -->
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <h2>Tools</h2>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" data-tab="use">Demand &amp; price</button>
+          <button role="tab" aria-selected="false" data-tab="carbon">Carbon &amp; lifespan</button>
+        </div>
+        <div class="scroll" data-panel="use">
+          <p class="muted">Set lockers to 0 to leave a tool out. Requests per week are for the tool
+            as a whole, across all its copies.</p>
+          <table class="tools">
+            <thead><tr><th>Tool</th><th>Lockers</th><th>Requests / week</th>
+              <th>Price £</th><th>Cost £</th></tr></thead>
+            <tbody id="useRows"></tbody>
+          </table>
+        </div>
+        <div class="scroll hidden" data-panel="carbon">
+          <p class="muted">CO2e saved by each use, CO2e embodied in making one copy, and how many
+            days of use one copy lasts before it needs replacing.</p>
+          <table class="tools">
+            <thead><tr><th>Tool</th><th>Lockers</th><th>CO2e saved / use (kg)</th>
+              <th>Embodied CO2e / copy (kg)</th><th>Lifespan (days of use)</th></tr></thead>
+            <tbody id="carbonRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel section">
+        <h2>Scenario</h2>
+        <div id="scenarioSliders"></div>
+        <label class="check"><input type="checkbox" id="include_purchase" checked>
+          Count the cost of buying the tools against profit</label>
+        <div class="buttons">
+          <button class="primary" id="runBtn" disabled>Run simulation</button>
+          <button class="secondary" id="resetBtn">Reset</button>
+        </div>
+        <div class="status" data-status>Loading Python in your browser (first load can take 10–20 seconds)…</div>
+        <progress class="hidden" max="1" value="0" data-prog></progress>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="report-head"><h2>Report</h2>
+        <button class="secondary" id="pdfBtn" disabled
+          title="Opens your browser's print dialog. Choose 'Save as PDF' as the destination.">Download report (PDF)</button></div>
+      <p class="muted" id="placeholder">Press <em>Run simulation</em> to see results.</p>
+
+      <div id="results" class="hidden">
+        <div class="group-label">Use</div>
+        <div class="tiles" id="tilesUse"></div>
+        <div class="group-label">Money</div>
+        <div class="tiles" id="tilesMoney"></div>
+        <div class="group-label">Carbon</div>
+        <div class="tiles" id="tilesCarbon"></div>
+        <p class="muted" id="costLine"></p>
+
+        <div class="section">
+          <h3>Uses and declined requests by tool</h3>
+          <div class="chartbox"><canvas id="usesChart"
+            aria-label="Average uses and declined requests for each tool"></canvas></div>
+        </div>
+
+        <div class="section">
+          <h3>Wear towards replacement</h3>
+          <p class="muted">Average days of use per copy over the simulated period, as a share of its
+            lifespan, and how long a copy would last at this rate.</p>
+          <div class="wear" id="wear"></div>
+        </div>
+
+        <div class="section">
+          <h3>CO2e by tool: embodied in stock vs saved by use</h3>
+          <div class="chartbox"><canvas id="co2Chart"
+            aria-label="Embodied CO2e in stock and CO2e saved by use, for each tool"></canvas></div>
+        </div>
+
+        <div class="section">
+          <h3>By tool</h3>
+          <div class="scroll"><table id="perTool"></table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       PART 2: MODELLING TECHNIQUE (how the numbers are produced and checked)
+       ================================================================ -->
+  <section class="method">
+    <p class="eyebrow">Modelling technique</p>
+    <h2>Repeats, precision and sensitivity</h2>
+    <p class="lede">These settings control how the simulation is run and checked, not the scenario
+      itself. Use them to confirm the results are stable and to find which factors matter most.</p>
+
+    <div class="method-grid">
+      <div class="panel">
+        <h3>Settings</h3>
+        <div id="methodSliders"></div>
+        <div class="ctl"><label>Random seed
+          <input type="number" id="seed" value="42" min="0" step="1"></label></div>
+        <div class="buttons">
+          <button class="secondary" id="sensBtn" disabled>Run sensitivity</button>
+        </div>
+        <div class="status" data-status></div>
+        <progress class="hidden" max="1" value="0" data-prog></progress>
+      </div>
+
+      <div class="panel">
+        <h3>Have we run enough repeats?</h3>
+        <p class="muted" id="checkPlaceholder">Run the simulation to check.</p>
+        <div id="checkResults" class="hidden">
+          <p id="checkSummary"></p>
+          <div class="chartbox"><canvas id="convChart"
+            aria-label="Running average of total revenue with 95% confidence range, by number of repeats"></canvas></div>
+          <details><summary>Precision of every output</summary>
+            <div class="scroll"><table id="checkTable"></table></div></details>
+        </div>
+
+        <div class="section">
+          <h3>Sensitivity: change in average profit</h3>
+          <p class="muted" id="sensPlaceholder">Press <em>Run sensitivity</em> to see which factors
+            move profit most.</p>
+          <div id="sensResults" class="hidden">
+            <p class="muted" id="sensNote"></p>
+            <div class="chartbox"><canvas id="sensChart"
+              aria-label="Change in average profit when each factor is moved down and up"></canvas></div>
+            <details><summary>Table view</summary>
+              <div class="scroll"><table id="sensTable"></table></div></details>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- The printable report is built here when you press "Download report (PDF)" -->
+<div id="report"></div>
+<div id="chartScratch" aria-hidden="true"></div>
+
+<!-- =====================================================================
+     THE WORKER: runs Python (Pyodide) in the background so the page
+     doesn't freeze while the simulation runs.
+     ===================================================================== -->
+<script id="worker-src" type="text/plain">
+  import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
+  let py = null;
+  onmessage = async (e) => {
+    const m = e.data;
+    try {
+      if (m.type === "init") {
+        py = await loadPyodide();
+        // Install SimPy from the wheel file stored next to this page
+        const wheel = await fetch(m.wheelUrl);
+        if (!wheel.ok) throw new Error("Couldn't load " + m.wheelUrl);
+        py.unpackArchive(await wheel.arrayBuffer(), "wheel");
+        // Load the model code (sim.py)
+        const src = await fetch(m.simUrl);
+        if (!src.ok) throw new Error("Couldn't load " + m.simUrl);
+        py.runPython(await src.text());
+        postMessage({ type: "ready" });
+      } else {
+        const fn = py.globals.get(m.type === "run" ? "run_model" : "run_sensitivity");
+        const progress = (done, total) => postMessage({ type: "progress", done, total });
+        const out = fn(JSON.stringify(m.params), progress);
+        fn.destroy();
+        postMessage({ type: m.type, result: JSON.parse(out) });
+      }
+    } catch (err) {
+      postMessage({ type: "error", message: String(err) });
+    }
+  };
+</script>
+
+<script>
+// =====================================================================
+// 1. DEFAULTS
+// =====================================================================
+// Used if tools.csv can't be loaded. Carbon and lifespan figures are placeholders.
+const FALLBACK_TOOLS = [
+  { id: "T001", title: "Cordless Drill",  cost: 120, lockers: 2, price: 5,  req_week: 5.6, co2_use: 2.0, embodied: 25, life_days: 300 },
+  { id: "T002", title: "Pressure Washer", cost: 250, lockers: 1, price: 10, req_week: 2.8, co2_use: 5.0, embodied: 60, life_days: 200 },
+  { id: "T003", title: "Carpet Cleaner",  cost: 300, lockers: 1, price: 15, req_week: 2.1, co2_use: 6.0, embodied: 70, life_days: 250 },
+  { id: "T004", title: "Hedge Trimmer",   cost: 90,  lockers: 1, price: 6,  req_week: 3.5, co2_use: 2.5, embodied: 30, life_days: 250 },
+  { id: "T005", title: "Tile Cutter",     cost: 150, lockers: 1, price: 8,  req_week: 1.4, co2_use: 4.0, embodied: 40, life_days: 150 },
+];
+
+// Sliders: [id, label, min, max, step, default, how to show it]
+// Scenario = the situation being modelled
+const SCENARIO_SLIDERS = [
+  ["days",         "Simulation length (days)",       30, 1095, 5,    365,  v => v],
+  ["demand_mult",  "Demand, all tools (%)",          25, 300,  5,    100,  v => v + "%"],
+  ["price_mult",   "Price per use, all tools (%)",   25, 300,  5,    100,  v => v + "%"],
+  ["loan_peak",    "Most common loan length (days)", 0.25, 5,  0.25, 1,    v => v],
+  ["loan_mean",    "Average loan length (days)",     0.5, 7,   0.25, 2,    v => v],
+  ["max_loan",     "Maximum loan length (days)",     1, 21,    1,    7,    v => v],
+  ["fixed_cost",   "Fixed running cost (£/year)",    0, 10000, 100,  1500, v => "£" + Number(v).toLocaleString()],
+];
+// Modelling technique = how the simulation is run and checked
+const METHOD_SLIDERS = [
+  ["repeats",      "Repeats",                        10, 1000, 10,   100,  v => v],
+  ["target",       "Target precision (± %)",         1, 10,    0.5,  2,    v => "±" + v + "%"],
+  ["sens_pct",     "Sensitivity nudge (± %)",        5, 50,    5,    20,   v => "±" + v + "%"],
+  ["sens_repeats", "Repeats per sensitivity run",    10, 200,  10,   50,   v => v],
+];
+
+let tools = [];          // current tool rows (edited by the user)
+let originalTools = [];  // as loaded, for Reset
+
+// =====================================================================
+// 2. LOAD THE TOOL LIST FROM tools.csv
+// =====================================================================
+// Columns: tool_id, title, purchase_cost, number_of_lockers, price_per_use,
+// requests_per_week (or requests_per_day), co2e_saved_per_use_kg,
+// embodied_co2e_kg, lifespan_days_of_use
+async function loadTools() {
+  try {
+    const res = await fetch("tools.csv", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    const lines = (await res.text()).trim().split(/\r?\n/);
+    const head = lines[0].split(",").map(s => s.trim());
+    const col = name => head.indexOf(name);
+    return lines.slice(1).filter(l => l.trim()).map(line => {
+      const c = line.split(",").map(s => s.trim());
+      const num = (name, dflt) => col(name) >= 0 && c[col(name)] !== "" ? Number(c[col(name)]) : dflt;
+      const perWeek = col("requests_per_week") >= 0
+        ? num("requests_per_week", 0) : num("requests_per_day", 0) * 7;
+      return { id: c[col("tool_id")], title: c[col("title")],
+               cost: num("purchase_cost", 0), lockers: num("number_of_lockers", 1),
+               price: num("price_per_use", 5), req_week: perWeek,
+               co2_use: num("co2e_saved_per_use_kg", 0), embodied: num("embodied_co2e_kg", 0),
+               life_days: num("lifespan_days_of_use", 0) };
+    });
+  } catch { return FALLBACK_TOOLS.map(t => ({ ...t })); }
+}
+
+// =====================================================================
+// 3. BUILD THE INPUTS ON THE PAGE
+// =====================================================================
+const numInput = (i, k, v, step) =>
+  `<input type="number" min="0" step="${step}" value="${v}" data-i="${i}" data-k="${k}">`;
+
+function renderTools() {
+  const use = document.getElementById("useRows"), carbon = document.getElementById("carbonRows");
+  use.innerHTML = carbon.innerHTML = "";
+  tools.forEach((t, i) => {
+    const off = t.lockers <= 0 ? "off" : "";
+    use.insertAdjacentHTML("beforeend", `<tr class="${off}" data-row="${i}">
+      <td>${t.title}</td><td>${numInput(i, "lockers", t.lockers, 1)}</td>
+      <td class="req"><div><input type="range" min="0" max="21" step="0.5" value="${t.req_week}"
+          data-i="${i}" data-k="req_week"><output>${t.req_week}</output></div></td>
+      <td>${numInput(i, "price", t.price, 0.5)}</td><td>${numInput(i, "cost", t.cost, 10)}</td></tr>`);
+    carbon.insertAdjacentHTML("beforeend", `<tr class="${off}" data-row="${i}">
+      <td>${t.title}</td><td>${numInput(i, "lockers", t.lockers, 1)}</td>
+      <td>${numInput(i, "co2_use", t.co2_use, 0.5)}</td><td>${numInput(i, "embodied", t.embodied, 5)}</td>
+      <td>${numInput(i, "life_days", t.life_days, 10)}</td></tr>`);
+  });
+  document.querySelectorAll(".tools input").forEach(inp => inp.addEventListener("input", () => {
+    const i = Number(inp.dataset.i), k = inp.dataset.k;
+    const v = Math.max(0, Number(inp.value) || 0);
+    tools[i][k] = k === "lockers" ? Math.floor(v) : v;
+    if (k === "req_week") inp.nextElementSibling.textContent = v;
+    if (k === "lockers") {             // keep both tabs in step
+      document.querySelectorAll(`input[data-i="${i}"][data-k="lockers"]`)
+        .forEach(o => { if (o !== inp) o.value = inp.value; });
+      document.querySelectorAll(`tr[data-row="${i}"]`)
+        .forEach(tr => tr.className = tools[i].lockers <= 0 ? "off" : "");
+    }
+  }));
+}
+
+// Tabs for the two tool tables
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("[data-panel]").forEach(p =>
+    p.classList.toggle("hidden", p.dataset.panel !== b.dataset.tab));
+}));
+
+function renderSliders(boxId, list) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = "";
+  for (const [id, label, min, max, step, dflt, fmt] of list) {
+    const d = document.createElement("div");
+    d.className = "ctl";
+    d.innerHTML = `<label for="${id}">${label}<output id="${id}_out">${fmt(dflt)}</output></label>
+      <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${dflt}">`;
+    box.appendChild(d);
+    d.querySelector("input").addEventListener("input", e => {
+      document.getElementById(id + "_out").textContent = fmt(e.target.value);
+      keepLoanCurveValid(id);
+    });
+  }
+}
+
+// The gamma curve needs the average loan to be longer than the most common one
+function keepLoanCurveValid(changed) {
+  const peak = document.getElementById("loan_peak"), mean = document.getElementById("loan_mean");
+  if (changed !== "loan_peak" && changed !== "loan_mean") return;
+  if (Number(mean.value) > Number(peak.value)) return;
+  if (changed === "loan_peak") mean.value = Number(peak.value) + 0.25;
+  else peak.value = Math.max(0.25, Number(mean.value) - 0.25);
+  for (const el of [peak, mean]) document.getElementById(el.id + "_out").textContent = el.value;
+}
+
+// Collect everything the model needs from the page
+function readParams() {
+  const v = id => Number(document.getElementById(id).value);
+  return {
+    tools: tools.map(t => ({ ...t })),
+    days: v("days"), repeats: v("repeats"), seed: v("seed"),
+    demand_mult: v("demand_mult") / 100, price_mult: v("price_mult") / 100,
+    loan_peak: v("loan_peak"), loan_mean: v("loan_mean"), max_loan: v("max_loan"),
+    fixed_cost: v("fixed_cost"), target: v("target") / 100,
+    include_purchase: document.getElementById("include_purchase").checked,
+    sens_pct: v("sens_pct"), sens_repeats: v("sens_repeats"),
+  };
+}
+
+// =====================================================================
+// 4. START PYTHON IN THE BACKGROUND
+// =====================================================================
+const runBtn = document.getElementById("runBtn");
+const sensBtn = document.getElementById("sensBtn");
+
+const workerUrl = URL.createObjectURL(new Blob(
+  [document.getElementById("worker-src").textContent], { type: "text/javascript" }));
+const worker = new Worker(workerUrl, { type: "module" });
+worker.onerror = (e) => busy(false, "Error starting Python: " + (e.message || "check your connection"));
+const here = location.href.replace(/[^/]*$/, "");
+worker.postMessage({ type: "init",
+  wheelUrl: here + "simpy-4.1.2-py3-none-any.whl", simUrl: here + "sim.py" });
+
+// Show progress and status in both the scenario panel and the method panel
+function busy(on, text) {
+  runBtn.disabled = sensBtn.disabled = on;
+  document.querySelectorAll("[data-prog]").forEach(p => { p.classList.toggle("hidden", !on); p.value = 0; });
+  if (text !== undefined) document.querySelectorAll("[data-status]").forEach(s => s.textContent = text);
+}
+
+worker.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === "ready") busy(false, "Ready.");
+  else if (m.type === "progress") document.querySelectorAll("[data-prog]").forEach(p => p.value = m.done / m.total);
+  else if (m.type === "run") {
+    busy(false, "Done."); lastRun = m.result; lastRunParams = pendingParams;
+    document.getElementById("pdfBtn").disabled = false; showResults(m.result);
+  }
+  else if (m.type === "sens") {
+    busy(false, "Done."); lastSens = m.result; lastSensParams = pendingParams; showSensitivity(m.result);
+  }
+  else if (m.type === "error") {
+    let msg = "Error: " + m.message;
+    if (location.protocol === "file:") msg +=
+      " (This page has to be served from a web address, e.g. GitHub Pages or `python -m http.server`.)";
+    busy(false, msg);
+  }
+};
+
+// Keep a copy of the settings used, so the report matches the results shown
+let lastRun = null, lastRunParams = null, lastSens = null, lastSensParams = null, pendingParams = null;
+runBtn.onclick = () => {
+  pendingParams = readParams();
+  busy(true, "Running…"); worker.postMessage({ type: "run", params: pendingParams });
+};
+sensBtn.onclick = () => {
+  pendingParams = readParams();
+  busy(true, "Running sensitivity…"); worker.postMessage({ type: "sens", params: pendingParams });
+};
+document.getElementById("resetBtn").onclick = () => {
+  tools = originalTools.map(t => ({ ...t }));
+  renderTools();
+  renderSliders("scenarioSliders", SCENARIO_SLIDERS);
+  renderSliders("methodSliders", METHOD_SLIDERS);
+  document.getElementById("include_purchase").checked = true;
+  document.getElementById("seed").value = 42;
+};
+
+// =====================================================================
+// 5. SHOW THE RESULTS
+// =====================================================================
+const css = getComputedStyle(document.documentElement);
+const C = Object.fromEntries(["s1", "s2", "s3", "s4", "text", "muted", "line"]
+  .map(k => [k, css.getPropertyValue("--" + k).trim()]));
+Chart.defaults.color = C.muted;
+Chart.defaults.font.family = '"Instrument Sans", system-ui, sans-serif';
+Chart.defaults.borderColor = C.line;
+
+const gbp = v => (v < 0 ? "−£" : "£") + Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const n0 = v => Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const n1 = v => Number(v).toFixed(1);
+// CO2e in kg, switching to tonnes above 1,000 kg
+const kg = v => Math.abs(v) >= 1000
+  ? (v < 0 ? "−" : "") + (Math.abs(v) / 1000).toFixed(2) + " t"
+  : (v < 0 ? "−" : "") + n0(Math.abs(v)) + " kg";
+const charts = {};
+
+// Horizontal grouped bar chart, one row per tool, two series
+// Colours for text and grid lines: dark page on screen, white paper in the report
+const SCREEN = { text: C.text, muted: C.muted, line: C.line };
+const PAPER = { text: "#111111", muted: "#444444", line: "#dddddd" };
+const chartSpecs = {};   // how each chart was built, so the report can redraw it
+
+function axis(theme, title, extra = {}) {
+  return { title: { display: true, text: title, color: theme.muted },
+           ticks: { color: theme.muted, ...(extra.ticks || {}) },
+           grid: { color: theme.line, ...(extra.grid || {}) } };
+}
+
+function barConfig(labels, series, fmt, axisTitle, theme) {
+  return {
+    type: "bar",
+    data: { labels, datasets: series.map(s => ({ ...s, borderRadius: 4,
+      barPercentage: .8, categoryPercentage: .7 })) },
+    options: {
+      indexAxis: "y", maintainAspectRatio: false,
+      plugins: { legend: { position: "top", align: "start", labels: { color: theme.muted } },
+        tooltip: { callbacks: { label: i => `${i.dataset.label}: ${fmt(i.raw)}` } } },
+      scales: { x: axis(theme, axisTitle, { ticks: { callback: fmt } }),
+                y: { ticks: { color: theme.muted }, grid: { display: false } } },
+    },
+  };
+}
+
+function convConfig(cv, theme) {
+  return {
+    type: "line",
+    data: { labels: cv.n, datasets: [
+      { label: "95% range (upper)", data: cv.hi, borderWidth: 0, pointRadius: 0, fill: false },
+      { label: "95% range", data: cv.lo, borderWidth: 0, pointRadius: 0,
+        backgroundColor: C.s1 + "33", fill: "-1" },
+      { label: "Running average of revenue", data: cv.mean, borderColor: C.s1,
+        borderWidth: 2, pointRadius: 0, pointHoverRadius: 5 },
+    ]},
+    options: {
+      maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        title: { display: true, text: "Running average of total revenue (shaded: 95% range)", color: theme.text },
+        tooltip: { filter: i => i.datasetIndex >= 1,
+          callbacks: { title: i => `After ${i[0].label} repeats`,
+            label: i => i.datasetIndex === 2 ? `Average: ${gbp(i.raw)}`
+              : `95% range: ${gbp(cv.lo[i.dataIndex])} – ${gbp(cv.hi[i.dataIndex])}` } } },
+      scales: { x: axis(theme, "Number of repeats", { grid: { display: false }, ticks: { maxTicksLimit: 10 } }),
+                y: axis(theme, "Revenue (£)", { ticks: { callback: gbp } }) },
+    },
+  };
+}
+
+// Draw a chart on the page
+function drawChart(id, makeConfig) {
+  chartSpecs[id] = makeConfig;
+  charts[id]?.destroy();
+  charts[id] = new Chart(document.getElementById(id), makeConfig(SCREEN));
+}
+
+function barChart(id, labels, series, fmt, axisTitle) {
+  drawChart(id, theme => barConfig(labels, series, fmt, axisTitle, theme));
+}
+
+function showResults(r) {
+  document.getElementById("placeholder").classList.add("hidden");
+  document.getElementById("results").classList.remove("hidden");
+  document.getElementById("checkPlaceholder").classList.add("hidden");
+  document.getElementById("checkResults").classList.remove("hidden");
+
+  // ---- Headline tiles: average and 95% range
+  const T = r.totals;
+  const tile = (k, [m, h], fmt) => `<div class="tile"><div class="k">${k}</div>
+    <div class="v">${fmt(m)}</div><div class="ci">± ${fmt(h)} (95%)</div></div>`;
+  const fixedTile = (k, v, note) => `<div class="tile"><div class="k">${k}</div>
+    <div class="v">${v}</div><div class="ci">${note}</div></div>`;
+  document.getElementById("tilesUse").innerHTML =
+    tile("Uses", T.accepted, n0) + tile("Requests declined", T.declined, n0) +
+    tile("Total days of use", T.days_on_loan, n0);
+  document.getElementById("tilesMoney").innerHTML =
+    tile("Revenue", T.revenue, gbp) + tile("Profit", T.profit, gbp);
+  document.getElementById("tilesCarbon").innerHTML =
+    fixedTile("CO2e embodied in library", kg(r.embodied), "in the tools stocked") +
+    tile("CO2e saved by use", T.co2_saved, kg) + tile("Net CO2e saved", T.co2_net, kg);
+  document.getElementById("costLine").textContent =
+    `Averages over ${r.repeats} repeats. Costs deducted: fixed running cost ${gbp(r.fixed_cost)}, ` +
+    `tool purchase ${gbp(r.purchase_cost)}. Net CO2e saved = saved by use − embodied in library.`;
+
+  const stocked = r.per_tool.filter(t => t.lockers > 0);
+  const names = stocked.map(t => t.title);
+
+  // ---- Uses vs declined chart
+  barChart("usesChart", names, [
+    { label: "Uses", data: stocked.map(t => t.accepted), backgroundColor: C.s1 },
+    { label: "Declined", data: stocked.map(t => t.declined), backgroundColor: C.s2 },
+  ], n0, "Average per run");
+
+  // ---- Wear ("HP") bars
+  const years = lastRunParams.days / 365;
+  document.getElementById("wear").innerHTML = wearHtml(stocked, years);
+
+  // ---- CO2e chart
+  barChart("co2Chart", names, [
+    { label: "Embodied in stock", data: stocked.map(t => t.embodied), backgroundColor: C.s4 },
+    { label: "Saved by use", data: stocked.map(t => t.co2_saved), backgroundColor: C.s3 },
+  ], kg, "CO2e");
+
+  // ---- Per-tool table
+  document.getElementById("perTool").innerHTML =
+    `<tr><th>Tool</th><th>Lockers</th><th>Uses</th><th>Declined</th><th>Declined %</th>
+       <th>Days of use</th><th>Time on loan %</th><th>Wear %</th><th>Revenue</th><th>CO2e saved</th></tr>` +
+    r.per_tool.map(t => t.lockers === 0
+      ? `<tr class="off"><td>${t.title}</td><td>0</td><td colspan="8">not stocked</td></tr>`
+      : `<tr><td>${t.title}</td><td>${t.lockers}</td><td>${n1(t.accepted)}</td><td>${n1(t.declined)}</td>
+         <td>${n1(t.declined_pct)}</td><td>${n1(t.days_used)}</td><td>${n1(t.util_pct)}</td>
+         <td>${t.wear_pct === null ? "–" : n1(t.wear_pct)}</td><td>${gbp(t.revenue)}</td>
+         <td>${kg(t.co2_saved)}</td></tr>`).join("");
+
+  // ---- Repeats check (bottom section)
+  const target = document.getElementById("target").value;
+  const failing = r.check.filter(c => !c.ok).length;
+  document.getElementById("checkSummary").innerHTML = r.worst_needed <= r.repeats
+    ? `<span class="ok">✓ Enough.</span> Every output is known to within ±${target}% with ${r.repeats} repeats.`
+    : `<span class="flag">✗ Not enough.</span> ${failing} output(s) aren't known to ±${target}% yet.
+       Set repeats to at least <strong>${r.worst_needed}</strong> for every output to meet the target.`;
+  document.getElementById("checkTable").innerHTML =
+    `<tr><th>Output</th><th>Precision now</th><th>Repeats needed</th><th></th></tr>` +
+    r.check.map(c => `<tr><td>${c.output}</td><td>±${n1(c.precision_pct)}%</td><td>${c.needed}</td>
+      <td>${c.ok ? '<span class="ok">✓ ok</span>' : '<span class="flag">✗ more</span>'}</td></tr>`).join("");
+
+  // ---- Convergence chart: running average with a shaded 95% range
+  const cv = r.convergence;
+  drawChart("convChart", theme => convConfig(cv, theme));
+}
+
+// Wear ("HP") rows, used on the page and in the report
+function wearHtml(stocked, years) {
+  return stocked.map(t => {
+    if (t.wear_pct === null) return `<div>${t.title}</div><div class="bar"></div>
+      <div class="val">no lifespan set</div>`;
+    const over = t.wear_pct > 100;
+    const perYear = t.days_used / t.lockers / years;              // days of use per copy per year
+    const lastsYears = perYear > 0 ? (t.wear_pct > 0 ? 100 / t.wear_pct * years : Infinity) : Infinity;
+    const text = over
+      ? `<span class="flag">⚠ ${n0(t.wear_pct)}%: replace ×${(t.wear_pct / 100).toFixed(1)}</span>`
+      : `${n0(t.wear_pct)}% · lasts ≈${isFinite(lastsYears) ? lastsYears.toFixed(1) : "∞"} yrs`;
+    return `<div>${t.title}</div>
+      <div class="bar" title="${n1(t.wear_pct)}% of lifespan used"><span class="${over ? "over" : ""}"
+        style="width:${Math.min(100, t.wear_pct)}%"></span></div><div class="val">${text}</div>`;
+  }).join("");
+}
+
+function showSensitivity(s) {
+  document.getElementById("sensPlaceholder").classList.add("hidden");
+  document.getElementById("sensResults").classList.remove("hidden");
+  document.getElementById("sensNote").textContent =
+    `Each factor moved ${s.pct}% down and up, one at a time, from the current settings. ` +
+    `Baseline average profit: ${gbp(s.base_profit)}. ${s.repeats} repeats per run, same random seeds. ` +
+    `Longest bars = factors the model is most sensitive to.`;
+  const rows = s.rows;
+  barChart("sensChart", rows.map(r => r.factor), [
+    { label: `Factor −${s.pct}%`, data: rows.map(r => r.low), backgroundColor: C.s1 },
+    { label: `Factor +${s.pct}%`, data: rows.map(r => r.high), backgroundColor: C.s2 },
+  ], gbp, "Change in average profit (£)");
+  document.getElementById("sensTable").innerHTML =
+    `<tr><th>Factor</th><th>−${s.pct}%</th><th>+${s.pct}%</th><th>Swing</th></tr>` +
+    rows.map(r => `<tr><td>${r.factor}</td><td>${gbp(r.low)}</td><td>${gbp(r.high)}</td>
+      <td>${gbp(r.swing)}</td></tr>`).join("");
+}
+
+// =====================================================================
+// 6. THE DOWNLOADABLE REPORT
+// =====================================================================
+// Builds a light, print-friendly copy of the results (with the settings
+// that produced them), then opens the browser's print dialog, where you
+// choose "Save as PDF". Charts are redrawn in dark-on-white as images.
+
+// Draw a chart off-screen in print colours and return it as a picture
+function chartImage(id, width = 1000, height = 380) {
+  if (!chartSpecs[id]) return "";
+  const box = document.getElementById("chartScratch");
+  const canvas = document.createElement("canvas");
+  canvas.style.width = width + "px"; canvas.style.height = height + "px";
+  box.appendChild(canvas);
+  const cfg = chartSpecs[id](PAPER);
+  cfg.options = { ...cfg.options, responsive: false, animation: false, devicePixelRatio: 2 };
+  canvas.width = width; canvas.height = height;
+  const chart = new Chart(canvas, cfg);
+  const url = chart.toBase64Image("image/png", 1);
+  chart.destroy(); canvas.remove();
+  return `<img src="${url}" alt="">`;
+}
+
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const html = id => document.getElementById(id).innerHTML;
+
+function settingsTable(p) {
+  const rows = [
+    ["Simulation length", p.days + " days"],
+    ["Demand, all tools", Math.round(p.demand_mult * 100) + "%"],
+    ["Price per use, all tools", Math.round(p.price_mult * 100) + "%"],
+    ["Most common loan length", p.loan_peak + " days"],
+    ["Average loan length", p.loan_mean + " days"],
+    ["Maximum loan length", p.max_loan + " days"],
+    ["Fixed running cost", gbp(p.fixed_cost) + " per year"],
+    ["Tool purchase cost counted against profit", p.include_purchase ? "Yes" : "No"],
+  ];
+  return `<table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+}
+
+function toolsTable(p) {
+  return `<table><tr><th>Tool</th><th>Lockers</th><th>Requests / week</th><th>Price</th><th>Cost</th>
+    <th>CO2e saved / use</th><th>Embodied CO2e / copy</th><th>Lifespan (days of use)</th></tr>` +
+    p.tools.map(t => `<tr${t.lockers <= 0 ? ' class="off"' : ""}><td>${esc(t.title)}</td><td>${t.lockers}</td>
+      <td>${t.req_week}</td><td>${gbp(t.price)}</td><td>${gbp(t.cost)}</td><td>${t.co2_use} kg</td>
+      <td>${t.embodied} kg</td><td>${t.life_days}</td></tr>`).join("") + `</table>`;
+}
+
+async function downloadReport() {
+  if (!lastRun) return;
+  const p = lastRunParams, r = lastRun;
+  const stamp = new Date().toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" });
+  const sensMatches = lastSens && lastSensParams;
+
+  document.getElementById("report").innerHTML = `
+    <h1>Tool library locker simulation</h1>
+    <p class="meta">Report generated ${stamp}. Averages over ${r.repeats} repeats (random seed ${p.seed}),
+      with 95% confidence ranges.</p>
+
+    <div class="block"><h2>Scenario</h2>${settingsTable(p)}</div>
+    <div class="block"><h3>Tools</h3>${toolsTable(p)}</div>
+
+    <div class="block"><h2>Results</h2>
+      <div class="group-label">Use</div><div class="tiles">${html("tilesUse")}</div>
+      <div class="group-label">Money</div><div class="tiles">${html("tilesMoney")}</div>
+      <div class="group-label">Carbon</div><div class="tiles">${html("tilesCarbon")}</div>
+      <p class="muted">${document.getElementById("costLine").textContent}</p>
+    </div>
+    <div class="block"><h3>Uses and declined requests by tool</h3>${chartImage("usesChart")}</div>
+    <div class="block"><h3>Wear towards replacement</h3>
+      <p class="muted">Average days of use per copy over the simulated period, as a share of its lifespan.</p>
+      <div class="wear">${html("wear")}</div></div>
+    <div class="block"><h3>CO2e by tool: embodied in stock vs saved by use</h3>${chartImage("co2Chart")}</div>
+    <div class="block"><h3>By tool</h3><table>${html("perTool")}</table></div>
+
+    <div class="block"><h2 class="method-title">Modelling technique</h2><h3>Have we run enough repeats?</h3>
+      <p>${html("checkSummary")}</p>${chartImage("convChart")}</div>
+    <div class="block"><h3>Precision of every output</h3><table>${html("checkTable")}</table></div>
+    ${sensMatches ? `<div class="block"><h3>Sensitivity: change in average profit</h3>
+      <p class="muted">${document.getElementById("sensNote").textContent}</p>
+      ${chartImage("sensChart", 1000, 340)}<table>${html("sensTable")}</table></div>`
+      : `<p class="muted">Sensitivity analysis not run.</p>`}`;
+
+  // Wait for the chart pictures to be ready, then open the print dialog
+  await Promise.all([...document.querySelectorAll("#report img")].map(i => i.decode().catch(() => {})));
+  const oldTitle = document.title;
+  document.title = "Tool library simulation report";   // suggested PDF file name
+  window.print();
+  document.title = oldTitle;
+}
+document.getElementById("pdfBtn").onclick = downloadReport;
+
+// =====================================================================
+// 7. GO
+// =====================================================================
+(async () => {
+  originalTools = await loadTools();
+  tools = originalTools.map(t => ({ ...t }));
+  renderTools();
+  renderSliders("scenarioSliders", SCENARIO_SLIDERS);
+  renderSliders("methodSliders", METHOD_SLIDERS);
+})();
+</script>
+</body>
+</html>
